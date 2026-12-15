@@ -1,0 +1,10 @@
+# Secrets: bot token, host password, panel key
+bot/config.ini
+
+# Bot runtime files
+bot/state.json
+bot/state.json.tmp
+bot/known_hosts
+
+__pycache__/
+*.pyc
