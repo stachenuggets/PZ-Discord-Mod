@@ -1,0 +1,5 @@
+version=1
+title=Safehouse Alarm
+description=Alerts server admins when a player fires a gun near someone else's safehouse.
+tags=Build 42;Multiplayer
+visibility=unlisted

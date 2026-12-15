@@ -1,0 +1,3 @@
+name=Safehouse Alarm
+id=SafehouseAlarm
+description=Logs gunfire near other players' safehouses so admins can be alerted.
