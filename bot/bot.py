@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
-from host import LogReader, Panel, PanelError
+from host import LogReader, Rcon, RconError
 from logic import NO_WAR, OFFLINE, WAR, State, parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,12 +27,16 @@ def id_of(key):
 GUILD = discord.Object(id_of("guild_id"))
 WAR_CHANNEL, ADMIN_CHANNEL, ADMIN_ROLE = map(id_of, ("war_channel_id", "admin_channel_id", "admin_role_id"))
 WAR_HOURS = cfg["rules"].getfloat("war_hours", 48)
+_msg_role = cfg["discord"].get("message_role_id", "").strip()
+if _msg_role and not _msg_role.isdigit():
+    sys.exit("config.ini: [discord] message_role_id must be a number")
+MESSAGE_ROLE = int(_msg_role) if _msg_role else None
 RADIUS = cfg["rules"].getint("radius", 30)
 COOLDOWN = cfg["rules"].getint("cooldown", 300)
 
 state = State(os.path.join(HERE, "state.json"))
 reader = LogReader(cfg["log"])
-panel = Panel(cfg["panel"])
+rcon = Rcon(cfg["rcon"])
 PINGS = discord.AllowedMentions(everyone=False, users=False, roles=True)
 
 
@@ -57,16 +61,6 @@ def ping(faction):
 async def post(channel_id, content="", embed=None):
     channel = client.get_channel(channel_id) or await client.fetch_channel(channel_id)
     await channel.send(content or None, embed=embed, allowed_mentions=PINGS)
-
-
-async def announce(text):
-    """In-game broadcast. Best effort: the server may be off."""
-    if panel.ready:
-        try:
-            clean = "".join(c for c in text if c.isprintable() and c not in '"\\')
-            await asyncio.to_thread(panel.command, f'servermsg "{clean}"')
-        except PanelError as err:
-            print(f"In-game message failed: {err}", flush=True)
 
 
 # ---------- raid alerts ----------
@@ -141,7 +135,6 @@ async def expire_wars():
             await post(WAR_CHANNEL, f"{ping(w['attacker'])} {ping(w['defender'])} {esc(text)}")
         except discord.HTTPException as err:
             print(f"Couldn't announce war end: {err}", flush=True)
-        await announce(text)
 
 
 # ---------- commands ----------
@@ -165,7 +158,7 @@ class Client(discord.Client):
 
 war = app_commands.Group(name="war", description="Declare and end wars")
 faction = app_commands.Group(name="faction", description="Link in-game factions to Discord roles")
-server = app_commands.Group(name="server", description="Control the game server (admins)")
+server = app_commands.Group(name="server", description="Talk to the game server")
 
 
 async def say(i, text, private=True):
@@ -209,7 +202,6 @@ async def war_declare(i: discord.Interaction, target: str):
                  f"Ends <t:{w['end']}:R> unless `/war end` is used first.", private=False)
     if i.channel_id != WAR_CHANNEL:
         await post(WAR_CHANNEL, f"**{esc(mine[0])}** has declared war on **{esc(enemy)}**! Ends <t:{w['end']}:R>.")
-    await announce(f"WAR: {mine[0]} has declared war on {enemy}!")
 
 
 @war.command(name="end", description="Attackers: call it off. Defenders: offer peace. Admins: end any war.")
@@ -235,7 +227,6 @@ async def war_end(i: discord.Interaction, war_id: int):
     await say(i, f"{both} {esc(text)}", private=False)
     if i.channel_id != WAR_CHANNEL:
         await post(WAR_CHANNEL, esc(text))
-    await announce(text)
 
 
 @war.command(name="list", description="Show active wars")
@@ -280,48 +271,24 @@ async def faction_list(i: discord.Interaction):
               or "No factions linked yet.")
 
 
-async def run_power(i, signal, warn):
-    if not await admin_only(i):
-        return
-    if not panel.ready:
-        return await say(i, "The host panel isn't set up in config.ini.")
-    await i.response.defer()
-    try:
-        if warn:
-            word = "restarting" if signal == "restart" else "shutting down"
-            await i.followup.send(f"Server {word} in 60 seconds.")
-            await announce(f"Server {word} in 60 seconds. Get somewhere safe.")
-            await asyncio.sleep(60)
-        await asyncio.to_thread(panel.power, signal)
-        await i.followup.send(f"Sent `{signal}` to the server.")
-    except PanelError as err:
-        await i.followup.send(f"Failed: {err}.")
-
-
-@server.command(name="start", description="Admin: start the server")
-async def server_start(i: discord.Interaction):
-    await run_power(i, "start", warn=False)
-
-
-@server.command(name="stop", description="Admin: stop the server after a 60 second warning")
-async def server_stop(i: discord.Interaction):
-    await run_power(i, "stop", warn=True)
-
-
-@server.command(name="restart", description="Admin: restart the server after a 60 second warning")
-async def server_restart(i: discord.Interaction):
-    await run_power(i, "restart", warn=True)
-
-
-@server.command(name="status", description="Is the server up?")
-async def server_status(i: discord.Interaction):
-    if not panel.ready:
-        return await say(i, "The host panel isn't set up in config.ini.")
+@server.command(name="say", description="Send a message to everyone in the game (message role only)")
+@app_commands.describe(message="What to broadcast (up to 200 characters)")
+async def server_say(i: discord.Interaction, message: str):
+    if not MESSAGE_ROLE or not any(r.id == MESSAGE_ROLE for r in i.user.roles):
+        return await say(i, "You don't have the role needed to message the server.")
+    if not rcon.ready:
+        return await say(i, "In-game messaging isn't set up in config.ini.")
+    # One console line: drop control characters and the quote/backslash that could end the text early.
+    clean = lambda t: "".join(c for c in t if c.isprintable() and c not in '"\\').strip()
+    text = clean(message)[:200]
+    if not text:
+        return await say(i, "Nothing to send.")
     await i.response.defer(ephemeral=True)
     try:
-        await i.followup.send(f"Server is **{await asyncio.to_thread(panel.status)}**.")
-    except PanelError as err:
-        await i.followup.send(f"Failed: {err}.")
+        await asyncio.to_thread(rcon.command, f'servermsg "[{clean(i.user.display_name)[:32]}] {text}"')
+    except RconError as err:
+        return await i.followup.send(f"Failed: {err}.")
+    await i.followup.send("Sent to the server.")
 
 
 client = Client()

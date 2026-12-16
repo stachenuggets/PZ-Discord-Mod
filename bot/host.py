@@ -1,9 +1,8 @@
-"""Talks to the game host: reads the raid log and drives the panel. All calls block."""
+"""Reads the raid log and talks to the game server console. All calls block."""
 import ftplib
-import json
 import os
-import urllib.error
-import urllib.request
+import socket
+import struct
 
 import paramiko
 
@@ -91,40 +90,56 @@ class LogReader:
         return start + end, data[:end].decode("utf-8", "replace").split("\n")[:-1]
 
 
-class PanelError(Exception):
+class RconError(Exception):
     pass
 
 
-class Panel:
+class Rcon:
+    """Minimal Source-style RCON client, which is what Project Zomboid uses. One short connection per command."""
+
     def __init__(self, cfg):
-        self.url = cfg.get("url", "").strip().rstrip("/")
-        self.key = cfg.get("api_key", "").strip()
-        self.server = cfg.get("server_id", "").strip()
-        self.ready = bool(self.url and self.key and self.server)
+        self.host = cfg.get("host", "").strip()
+        self.port = cfg.getint("port", 27015)
+        self.password = cfg.get("password", "")
+        self.ready = bool(self.host and self.password)
 
-    def _call(self, path, body=None):
-        req = urllib.request.Request(
-            f"{self.url}/api/client/servers/{self.server}/{path}",
-            None if body is None else json.dumps(body).encode(),
-            {"Authorization": f"Bearer {self.key}", "Accept": "application/json",
-             "Content-Type": "application/json", "User-Agent": "ZomboidWarBot/1.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=20) as res:
-                raw = res.read()
-            return json.loads(raw) if raw else {}
-        except urllib.error.HTTPError as err:
-            raise PanelError(f"panel returned HTTP {err.code}") from None
-        except (OSError, ValueError) as err:
-            raise PanelError(f"couldn't reach the panel ({type(err).__name__})") from None
+    @staticmethod
+    def _send(sock, req_id, kind, body):
+        data = struct.pack("<ii", req_id, kind) + body.encode("utf-8") + b"\x00\x00"
+        sock.sendall(struct.pack("<i", len(data)) + data)
 
-    def power(self, signal):
-        self._call("power", {"signal": signal})
+    @staticmethod
+    def _recv(sock):
+        def exact(n):
+            buf = b""
+            while len(buf) < n:
+                chunk = sock.recv(n - len(buf))
+                if not chunk:
+                    raise ConnectionError("closed")
+                buf += chunk
+            return buf
+        size = struct.unpack("<i", exact(4))[0]
+        if not 10 <= size <= 8192:
+            raise ValueError("bad packet size")
+        data = exact(size)
+        req_id, kind = struct.unpack("<ii", data[:8])
+        return req_id, kind, data[8:-2].decode("utf-8", "replace")
 
     def command(self, text):
-        self._call("command", {"command": text})
-
-    def status(self):
+        """Run one console command. Returns the server's reply text."""
         try:
-            return self._call("resources")["attributes"]["current_state"]
-        except (KeyError, TypeError):
-            raise PanelError("unexpected reply from the panel") from None
+            with socket.create_connection((self.host, self.port), timeout=10) as sock:
+                sock.settimeout(10)
+                self._send(sock, 1, 3, self.password)
+                while True:  # some servers send an empty reply before the auth result
+                    req_id, kind, _ = self._recv(sock)
+                    if kind == 2:
+                        break
+                if req_id == -1:
+                    raise RconError("RCON password was rejected")
+                self._send(sock, 2, 2, text)
+                return self._recv(sock)[2]
+        except RconError:
+            raise
+        except (OSError, ValueError, struct.error) as err:
+            raise RconError(f"couldn't reach RCON ({type(err).__name__})") from None

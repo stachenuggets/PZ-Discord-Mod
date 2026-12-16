@@ -1,6 +1,6 @@
 # Zomboid War Bot (Build 42)
 
-A mod logs gunfire near claimed safehouses. A Discord bot handles wars, raid pings and server power.
+A mod logs gunfire near claimed safehouses. A Discord bot handles wars and raid pings. Starting and stopping the server is left to the host's own bot.
 
 ## Commands
 | Command | Who | Does |
@@ -9,9 +9,9 @@ A mod logs gunfire near claimed safehouses. A Discord bot handles wars, raid pin
 | `/war end` | Attackers | Ends it |
 | `/war end` | Defenders | Offers peace; attackers run `/war end` to accept |
 | `/war end` | Admins | Ends any war |
-| `/war list`, `/faction list`, `/server status` | Anyone | Info |
+| `/war list`, `/faction list` | Anyone | Info |
+| `/server say` | Message role only | Broadcasts a message to everyone in the game |
 | `/faction link`, `/faction unlink` | Admins | Ties an in-game faction to a Discord role |
-| `/server start`, `stop`, `restart` | Admins | Stop and restart give a 60 second warning |
 
 ## What happens on gunfire near a base
 | Situation | Defenders | Admins |
@@ -35,16 +35,21 @@ A mod logs gunfire near claimed safehouses. A Discord bot handles wars, raid pin
 ### 3. Host
 1. `[log]`: copy the SFTP or FTP details from your host's panel. `path` is where
    `Zomboid/Lua/SafehouseAlarm.log` sits; the file appears after the first logged shot.
-2. `[panel]`: only for Pterodactyl-style panels. Otherwise leave it blank.
+2. Copy `bot/example.config.ini` to `bot/config.ini` and fill it in.
 
-### 4. Run
+### 4. In-game messages (optional)
+Set `message_role_id` in `[discord]` to the role allowed to use `/server say`, and fill `[rcon]` with
+the server's RCON host, port and password (the same `RCON_PASSWORD` the server is started with).
+Leave either blank and the command stays off. Starting and stopping stays with the host's bot.
+
+### 5. Run
 Needs Python 3.10+ on a machine that stays on (a rented game server usually can't run it).
 
     cd bot
     pip install -r requirements.txt
     python bot.py
 
-### 5. Factions
+### 6. Factions
 Each group makes an in-game faction. Run `/faction link` with its exact name and Discord role.
 If a faction isn't linked, its raids still reach admins but it can't be pinged.
 
@@ -53,4 +58,4 @@ The bot tracks wars; it doesn't change what the game allows. Safehouse settings 
 (trespass, loot, PVP) must allow raiding all the time, or raiders will be locked out even during a war.
 Leave the game's own `War=` off so there aren't two war systems.
 
-Keep `config.ini` private. It holds your bot token, host password and panel key.
+Keep `config.ini` private. It holds your bot token, host password and RCON password.
