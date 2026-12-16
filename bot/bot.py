@@ -66,13 +66,17 @@ async def post(channel_id, content="", embed=None):
 # ---------- raid alerts ----------
 
 def admin_embed(e, verdict):
+    inside = e["kind"] == "presence"
     title, color = {
-        WAR: ("Raid: war active", 0x2E86C1),
-        OFFLINE: ("Rule break? Raid with no defenders online", 0xC0392B),
-        NO_WAR: ("Gunfire near a base, no war declared", 0xE67E22),
+        WAR: ("Presence: war active" if inside else "Raid: war active", 0x2E86C1),
+        OFFLINE: ("Rule break? Someone at a base, no defenders online" if inside
+                  else "Rule break? Raid with no defenders online", 0xC0392B),
+        NO_WAR: ("Someone at a base, no war declared" if inside
+                 else "Gunfire near a base, no war declared", 0xE67E22),
     }[verdict]
+    action = ("is inside" if not e["dist"] else f"is {e['dist']} tiles from") if inside else f"fired a {esc(e['weapon'])} near"
     embed = discord.Embed(title=title, color=color, description=(
-        f"**{esc(e['shooter'])}** ({esc(e['attackers']) or 'no faction'}) fired a {esc(e['weapon'])} near "
+        f"**{esc(e['shooter'])}** ({esc(e['attackers']) or 'no faction'}) {action} "
         f"**{esc(e['owner'])}**'s base ({esc(e['defenders']) or 'no faction'})"))
     embed.add_field(name="Distance", value=f"{e['dist']} tiles" if e["dist"] else "Inside the base")
     embed.add_field(name="Defenders online", value=str(e["online"]))
@@ -94,8 +98,10 @@ def public_text(e, verdict):
 
 async def raise_alert(e, verdict):
     flag = f"<@&{ADMIN_ROLE}>" if verdict != WAR else ""
-    for channel, text, embed in ((ADMIN_CHANNEL, flag, admin_embed(e, verdict)),
-                                 (WAR_CHANNEL, public_text(e, verdict), None)):
+    targets = [(ADMIN_CHANNEL, flag, admin_embed(e, verdict))]
+    if e["kind"] == "shot":  # presence is admin-only: a public ping would reveal a found base
+        targets.append((WAR_CHANNEL, public_text(e, verdict), None))
+    for channel, text, embed in targets:
         try:
             await post(channel, text, embed)
         except discord.HTTPException as err:

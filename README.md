@@ -20,6 +20,11 @@ A mod logs gunfire near claimed safehouses. A Discord bot handles wars and raid 
 | War on, nobody online | Pinged | Pinged: possible rule break |
 | No war | Pinged, shooter not named | Pinged, full details |
 
+## What happens when someone is found at a base
+The mod also checks every 15 seconds for players standing inside, or within 5 tiles of, a safehouse that isn't theirs, shooting or not.
+This catches raids with melee, sledgehammers or just looting. These alerts go to the **admin channel only**, never
+the public one, so finding a base doesn't announce it to everyone. Admins are pinged when no defender is online, or when there is no war.
+
 ## Setup
 ### 1. Mod
 1. Copy `Workshop/SafehouseAlarm` into `Zomboid/Workshop/` on your own PC.
@@ -34,7 +39,7 @@ A mod logs gunfire near claimed safehouses. A Discord bot handles wars and raid 
 
 ### 3. Host
 1. `[log]`: copy the SFTP or FTP details from your host's panel. `path` is where
-   `Zomboid/Lua/SafehouseAlarm.log` sits; the file appears after the first logged shot.
+   `Zomboid/mod_storage/safehousealarm/SafehouseAlarm.log` sits (Build 42 redirects mod files there); the file appears after the first logged shot.
 2. Copy `bot/example.config.ini` to `bot/config.ini` and fill it in.
 
 ### 4. In-game messages (optional)

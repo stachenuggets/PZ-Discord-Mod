@@ -6,9 +6,12 @@ WAR, OFFLINE, NO_WAR = "war", "offline", "no_war"
 
 
 def parse(line):
-    """One line of SafehouseAlarm.log -> dict, or None if malformed."""
+    """One line of SafehouseAlarm.log -> dict, or None if malformed. kind is "shot" or "presence"."""
     parts = line.rstrip("\r\n").split("\t")
-    if len(parts) != 12:
+    if len(parts) not in (12, 13):  # 12 = older lines, always gunfire
+        return None
+    kind = parts[12] if len(parts) == 13 else "shot"
+    if kind not in ("shot", "presence"):
         return None
     try:
         # Lua may print numbers as 123, 123.0 or 1.7E9
@@ -17,7 +20,7 @@ def parse(line):
         return None
     event = dict(zip(("time", "x", "y", "z", "dist", "online"), nums))
     event.update(shooter=parts[1], weapon=parts[2], owner=parts[6], title=parts[7],
-                 attackers=parts[10], defenders=parts[11])
+                 attackers=parts[10], defenders=parts[11], kind=kind)
     return event
 
 
@@ -84,7 +87,7 @@ class State:
         a, d = event["attackers"], event["defenders"]
         war = self.war_between(a, d, event["time"]) if a and d else None
         verdict = NO_WAR if not war else WAR if event["online"] else OFFLINE
-        key = (a or event["shooter"], event["owner"], event["title"], verdict)
+        key = (event["kind"], a or event["shooter"], event["owner"], event["title"], verdict)
         if key in self.recent and event["time"] - self.recent[key] < cooldown:
             return None
         self.recent[key] = event["time"]
