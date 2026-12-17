@@ -1,5 +1,6 @@
 version=1
+id=3856954545
 title=Safehouse Alarm
-description=Alerts server admins when a player fires a gun near someone else's safehouse.
+description=Logs safehouse wars and raids for Discord alerts, and adds war declaring from anywhere, preparation time and cooldowns.
 tags=Build 42;Multiplayer
 visibility=unlisted

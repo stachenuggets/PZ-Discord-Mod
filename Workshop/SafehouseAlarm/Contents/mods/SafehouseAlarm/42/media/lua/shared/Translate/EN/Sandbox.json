@@ -1,0 +1,7 @@
+{
+    "Sandbox_SafehouseAlarm": "Safehouse Alarm",
+    "Sandbox_SafehouseAlarm_WarPrepMinutes": "War preparation (minutes)",
+    "Sandbox_SafehouseAlarm_WarPrepMinutes_tooltip": "Time between a war claim being accepted and the war starting. 0 uses what is left of the accept countdown.",
+    "Sandbox_SafehouseAlarm_WarCooldownMinutes": "War cooldown (minutes)",
+    "Sandbox_SafehouseAlarm_WarCooldownMinutes_tooltip": "After a war, how long before anyone can claim war on the same safehouse. 0 turns it off."
+}

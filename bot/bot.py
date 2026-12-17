@@ -26,12 +26,11 @@ def id_of(key):
 
 GUILD = discord.Object(id_of("guild_id"))
 WAR_CHANNEL, ADMIN_CHANNEL, ADMIN_ROLE = map(id_of, ("war_channel_id", "admin_channel_id", "admin_role_id"))
-WAR_HOURS = cfg["rules"].getfloat("war_hours", 48)
 _msg_role = cfg["discord"].get("message_role_id", "").strip()
 if _msg_role and not _msg_role.isdigit():
     sys.exit("config.ini: [discord] message_role_id must be a number")
 MESSAGE_ROLE = int(_msg_role) if _msg_role else None
-RADIUS = cfg["rules"].getint("radius", 30)
+RADIUS = cfg["rules"].getint("radius", 5)
 COOLDOWN = cfg["rules"].getint("cooldown", 300)
 
 state = State(os.path.join(HERE, "state.json"))
@@ -96,6 +95,35 @@ def public_text(e, verdict):
                    else " Get on and defend!")
 
 
+def war_text(e):
+    """Public announcement for one step of an in-game war, or None to stay quiet."""
+    attacker = f"**{esc(e['faction'] or e['user'])}**"
+    base = f"**{esc(e['owner'])}**'s base ({esc(e['title'])})"
+    them, us = ping(e["faction"]), ping(e["defenders"])
+    when = f"<t:{e['time'] + e['seconds']}:R>"
+    step = e["state"]
+    if step == "Claimed":
+        return (f"{us} {attacker} has claimed war on {base}. **{esc(e['owner'])}** must accept or refuse "
+                f"in game; the claim runs out {when}. Refusing or not answering damages the safehouse.")
+    if step == "Accepted":
+        return f"{them} {us} War on {base} was accepted. {attacker} can raid it from {when}."
+    if step == "Started":
+        if not state.start_war(e):
+            return None
+        return f"{them} {us} **War is on!** {attacker} can now raid {base}. It ends {when}."
+    if step == "Refused":
+        return f"{them} {us} The war claim by {attacker} on {base} was refused. The safehouse takes a hit."
+    if step == "Lapsed":
+        return f"{them} {us} Nobody answered the war claim by {attacker} on {base}. The safehouse takes a hit."
+    if step == "Cooldown":
+        return f"{them} The war claim by {attacker} on {base} was dropped: it's on cooldown until <t:{e['time'] + e['seconds']}:f>."
+    if step == "Canceled":
+        return f"{them} {us} The war by {attacker} on {base} was called off before it started."
+    if not state.end_war(e):
+        return None  # already announced when its time ran out
+    return f"{them} {us} The war between {attacker} and {base} is over."
+
+
 async def raise_alert(e, verdict):
     flag = f"<@&{ADMIN_ROLE}>" if verdict != WAR else ""
     targets = [(ADMIN_CHANNEL, flag, admin_embed(e, verdict))]
@@ -125,6 +153,14 @@ async def watch_log():
         return
     for line in lines:
         event = parse(line)
+        if event and event["kind"] == "war":
+            text = war_text(event)
+            if text:
+                try:
+                    await post(WAR_CHANNEL, text.strip())
+                except discord.HTTPException as err:
+                    print(f"Couldn't announce war: {err}", flush=True)
+            continue
         verdict = event and state.judge(event, RADIUS, COOLDOWN)
         if verdict:
             await raise_alert(event, verdict)
@@ -162,7 +198,7 @@ class Client(discord.Client):
                 loop.start()
 
 
-war = app_commands.Group(name="war", description="Declare and end wars")
+war = app_commands.Group(name="war", description="Safehouse wars (declared in game)")
 faction = app_commands.Group(name="faction", description="Link in-game factions to Discord roles")
 server = app_commands.Group(name="server", description="Talk to the game server")
 
@@ -181,58 +217,6 @@ async def admin_only(i):
 async def pick_faction(i, typed):
     return [app_commands.Choice(name=n[:100], value=n[:100])
             for n in state.factions if typed.casefold() in n.casefold()][:25]
-
-
-async def pick_war(i, typed):
-    choices = [(f"{w['attacker']} vs {w['defender']}"[:100], w["id"]) for w in state.active(now())]
-    return [app_commands.Choice(name=n, value=v) for n, v in choices if typed.casefold() in n.casefold()][:25]
-
-
-@war.command(name="declare", description="Declare war on another faction. Raids can start right away.")
-@app_commands.autocomplete(target=pick_faction)
-async def war_declare(i: discord.Interaction, target: str):
-    mine = state.factions_for_roles({r.id for r in i.user.roles})
-    enemy = state.faction(target)
-    if len(mine) != 1:
-        return await say(i, "You need a faction role to declare war. Ask an admin." if not mine
-                         else "You have more than one faction role, so I can't tell who is declaring.")
-    if not enemy:
-        return await say(i, "I don't know that faction. Try `/faction list`.")
-    if enemy == mine[0]:
-        return await say(i, "You can't declare war on yourself.")
-    if state.war_between(mine[0], enemy, now()):
-        return await say(i, "You're already at war with them.")
-    w = state.declare(mine[0], enemy, now(), WAR_HOURS)
-    await say(i, f"{ping(enemy)} **{esc(mine[0])}** has declared war on **{esc(enemy)}**! "
-                 f"Raids can start now, as long as at least one defender is online. "
-                 f"Ends <t:{w['end']}:R> unless `/war end` is used first.", private=False)
-    if i.channel_id != WAR_CHANNEL:
-        await post(WAR_CHANNEL, f"**{esc(mine[0])}** has declared war on **{esc(enemy)}**! Ends <t:{w['end']}:R>.")
-
-
-@war.command(name="end", description="Attackers: call it off. Defenders: offer peace. Admins: end any war.")
-@app_commands.rename(war_id="war")
-@app_commands.autocomplete(war_id=pick_war)
-async def war_end(i: discord.Interaction, war_id: int):
-    w = next((w for w in state.active(now()) if w["id"] == war_id), None)
-    if not w:
-        return await say(i, "That war isn't active. Pick one from the list.")
-    mine = state.factions_for_roles({r.id for r in i.user.roles})
-    both = f"{ping(w['attacker'])} {ping(w['defender'])}"
-    if w["attacker"] in mine:
-        how = f"{w['attacker']} ended it"
-    elif w["defender"] in mine and not is_admin(i.user):
-        return await say(i, f"{ping(w['attacker'])} **{esc(w['defender'])}** offers peace. "
-                            f"To accept, run `/war end`. Until then the war is still on.", private=False)
-    elif is_admin(i.user):
-        how = "ended by an admin"
-    else:
-        return await say(i, "Only the two factions or an admin can end this war.")
-    state.end(w, now())
-    text = f"The war between {w['attacker']} and {w['defender']} is over ({how})."
-    await say(i, f"{both} {esc(text)}", private=False)
-    if i.channel_id != WAR_CHANNEL:
-        await post(WAR_CHANNEL, esc(text))
 
 
 @war.command(name="list", description="Show active wars")

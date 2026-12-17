@@ -1,3 +1,3 @@
 name=Safehouse Alarm
 id=SafehouseAlarm
-description=Logs gunfire near other players' safehouses so admins can be alerted.
+description=Logs safehouse wars and raids for Discord alerts, and adds war declaring from anywhere, preparation time and cooldowns.

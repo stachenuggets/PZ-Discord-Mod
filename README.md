@@ -1,17 +1,30 @@
 # Zomboid War Bot (Build 42)
 
-A mod logs gunfire near claimed safehouses. A Discord bot handles wars and raid pings. Starting and stopping the server is left to the host's own bot.
+A mod logs safehouse wars and gunfire near claimed safehouses. A Discord bot posts the war announcements and raid pings. Starting and stopping the server is left to the host's own bot.
 
 ## Commands
 | Command | Who | Does |
 |---|---|---|
-| `/war declare` | Anyone with a faction role | Starts a war right away |
-| `/war end` | Attackers | Ends it |
-| `/war end` | Defenders | Offers peace; attackers run `/war end` to accept |
-| `/war end` | Admins | Ends any war |
 | `/war list`, `/faction list` | Anyone | Info |
 | `/server say` | Message role only | Broadcasts a message to everyone in the game |
 | `/faction link`, `/faction unlink` | Admins | Ties an in-game faction to a Discord role |
+
+## Wars
+Wars are declared in game, using the game's own safehouse war system. Right-click anywhere and pick **Declare war** to claim against any safehouse. The bot posts each step in the war channel.
+
+| Step | What it means |
+|---|---|
+| Claimed | The safehouse owner has `WarStartDelay` (5 minutes) to accept or refuse |
+| Accepted | 15 minutes to prepare (the `War preparation (minutes)` sandbox setting), then the war starts |
+| War is on | Attackers can get in and loot until `WarDuration` (24 hours) is up |
+| Refused or not answered | The safehouse takes a hit. At `WarSafehouseHitPoints` hits the claim is removed |
+| Called off / over | Cancelled, ended by an admin, or out of time |
+
+The owner doesn't have to be online for a claim, so an offline owner's safehouse can take hits.
+A war covers one safehouse, not every base the faction owns. Wars are saved with the world and restored after a restart; time the server is down still counts.
+
+After a war is over, refused or unanswered, that safehouse can't be claimed again for 24 hours. A claim made
+in that time is dropped without damage. Change it with the `War cooldown (minutes)` sandbox setting.
 
 ## What happens on gunfire near a base
 | Situation | Defenders | Admins |
@@ -58,9 +71,18 @@ Needs Python 3.10+ on a machine that stays on (a rented game server usually can'
 Each group makes an in-game faction. Run `/faction link` with its exact name and Discord role.
 If a faction isn't linked, its raids still reach admins but it can't be pinged.
 
-## Game settings to check
-The bot tracks wars; it doesn't change what the game allows. Safehouse settings in the server .ini
-(trespass, loot, PVP) must allow raiding all the time, or raiders will be locked out even during a war.
-Leave the game's own `War=` off so there aren't two war systems.
+While a war is on, defenders' gunfire near the attackers' bases doesn't raise an alert.
+
+## Server settings
+In the server .ini:
+
+    SafehouseAllowTrepass=false
+    SafehouseAllowLoot=false
+    War=true
+    WarStartDelay=300
+    WarDuration=86400
+    WarSafehouseHitPoints=3
+
+This keeps outsiders out unless a war is on. The last three are timings and damage limits you can change.
 
 Keep `config.ini` private. It holds your bot token, host password and RCON password.
