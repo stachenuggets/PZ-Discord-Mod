@@ -41,7 +41,8 @@ local function addWarMenu(playerNum, context, worldobjects, test)
     for i = 0, houses:size() - 1 do
         local house = houses:get(i)
         local theirs = factionName(house:getOwner())
-        if not house:playerAllowed(player) and not (mine and mine == theirs) then
+        -- By name: playerAllowed(player) is true for admins at every safehouse, which empties the list.
+        if not house:playerAllowed(username) and not (mine and mine == theirs) then
             if not menu then
                 local option = context:addOption("Declare war", nil, nil)
                 menu = ISContextMenu:getNew(context)
