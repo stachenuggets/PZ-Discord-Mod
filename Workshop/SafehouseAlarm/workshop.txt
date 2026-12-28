@@ -1,6 +1,73 @@
 version=1
 id=3856954545
 title=Safehouse Alarm
-description=Logs safehouse wars and raids for Discord alerts, and adds war declaring from anywhere, preparation time and cooldowns.
+description=[h1]Safehouse Alarm[/h1]
+description=Know when your base is being raided, even when you're offline. Safehouse Alarm watches claimed safehouses on your Build 42 server and, with its free companion bot, sends raid alerts and war announcements to Discord.
+description=
+description=[b]Multiplayer servers only. Discord alerts need the bot:[/b] [url=https://github.com/stachenuggets/PZ-Discord-Mod]github.com/stachenuggets/PZ-Discord-Mod[/url]
+description=
+description=[h2]In the game (no bot needed)[/h2]
+description=[list]
+description=[*] [b]Declare war from anywhere:[/b] right-click and pick a safehouse from the list. Uses the game's own safehouse war system.
+description=[*] [b]Preparation time:[/b] 15 minutes between a war being accepted and starting.
+description=[*] [b]War cooldown:[/b] a safehouse can't be claimed again for 24 hours after a war is over, refused or unanswered.
+description=[*] [b]Wars survive restarts:[/b] they are saved with the world.
+description=[/list]
+description=Preparation time and cooldown can be changed in the sandbox options.
+description=
+description=[h2]On Discord (with the bot)[/h2]
+description=[list]
+description=[*] [b]Gunfire alerts:[/b] pings the defending faction's role when an outsider fires near their safehouse.
+description=[*] [b]Intruder alerts:[/b] tells admins when an outsider is inside or within 5 tiles of a safehouse, even if no shot is fired.
+description=[*] [b]War announcements:[/b] claimed, accepted, started, refused and over.
+description=[*] [b]Private admin channel:[/b] player names, distance, defenders online and a teleport command. Coordinates are never posted in the public channel.
+description=[*] [b]Server messages:[/b] an optional command to broadcast from Discord into the game.
+description=[/list]
+description=
+description=[h2]Setup 1: the mod[/h2]
+description=[olist]
+description=[*] Add Workshop ID [b]3856954545[/b] to WorkshopItems= in your server's .ini file.
+description=[*] Add mod ID [b]SafehouseAlarm[/b] to Mods=, in the same format as your other mods.
+description=[*] Set these in the same file:
+description=[/olist]
+description=[code]
+description=War=true
+description=SafehouseAllowTrepass=false
+description=SafehouseAllowLoot=false
+description=WarStartDelay=300
+description=WarDuration=86400
+description=WarSafehouseHitPoints=3
+description=[/code]
+description="Trepass" is how the game spells it. These settings keep outsiders out unless a war is on, give owners 5 minutes to answer a claim, and make wars last 24 hours. Restart the server when you're done.
+description=
+description=[h2]Setup 2: the Discord bot[/h2]
+description=You need Python 3.10 or newer on a computer that stays on, and SFTP or FTP access to your server's files. If the bot runs on the same machine as the server, it can read the file directly.
+description=[olist]
+description=[*] Download the bot from [url=https://github.com/stachenuggets/PZ-Discord-Mod]GitHub[/url].
+description=[*] Create an application at discord.com/developers, add a bot and copy its token.
+description=[*] Invite it with the scopes [b]bot[/b] and [b]applications.commands[/b], and the permissions View Channels, Send Messages, Embed Links and Mention Everyone.
+description=[*] Make a public war channel and a private admin channel that the bot can see.
+description=[*] In the bot folder, copy example.config.ini to config.ini. Fill in the token, the Discord IDs and your server's file login.
+description=[*] Set the log path to where your server keeps mod_storage/safehousealarm/SafehouseAlarm.log. The file appears after the first alert or war is logged.
+description=[*] In the bot folder, run:
+description=[/olist]
+description=[code]
+description=pip install -r requirements.txt
+description=python bot.py
+description=[/code]
+description=[olist]
+description=[*] In Discord, an admin runs [b]/faction link[/b] with each faction's exact in-game name and its Discord role. Factions that aren't linked can't be pinged.
+description=[/olist]
+description=
+description=[b]Never share your config.ini.[/b] It holds your bot token and server passwords.
+description=
+description=[h2]Good to know[/h2]
+description=[list]
+description=[*] Owners don't have to be online for war to be claimed. Refusing or not answering damages the safehouse claim.
+description=[*] A war covers one safehouse, not every base a faction owns.
+description=[*] Alert distance and time between alerts are set in the bot's config.ini.
+description=[/list]
+description=
+description=Full guide and bug reports: [url=https://github.com/stachenuggets/PZ-Discord-Mod]GitHub[/url]
 tags=Build 42;Multiplayer
 visibility=unlisted
