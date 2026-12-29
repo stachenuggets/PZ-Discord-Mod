@@ -192,6 +192,7 @@ Wars use the game's own safehouse war system. Right-click anywhere in game, choo
 
 - The owner doesn't have to be online for a claim, so an offline owner's safehouse can take hits.
 - A war covers one safehouse, not every base the faction owns.
+- With Jeeve's Claims installed, the attacker's faction can crowbar the safehouse's doors and windows while the war is on.
 - Wars are saved with the world and restored after a restart. Time the server is down still counts.
 - After a war is over, refused or unanswered, the safehouse can't be claimed again until the cooldown ends. A claim made in that time is dropped without damage.
 
