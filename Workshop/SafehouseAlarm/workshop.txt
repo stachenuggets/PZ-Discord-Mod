@@ -69,5 +69,8 @@ description=[*] Alert distance and time between alerts are set in the bot's conf
 description=[/list]
 description=
 description=Full guide and bug reports: [url=https://github.com/stachenuggets/PZ-Discord-Mod]GitHub[/url]
+description=
+description=[h2]Support me[/h2]
+description=If you like the mod, you can support me on Ko-fi: https://ko-fi.com/stachenuggets
 tags=Build 42;Multiplayer
 visibility=unlisted
